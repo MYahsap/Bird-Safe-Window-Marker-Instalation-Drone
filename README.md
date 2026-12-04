@@ -352,6 +352,55 @@ ros2 topic echo /x650/manipulator/joint_state
 The target uses Gazebo world coordinates: X is North/forward, Y is West/left,
 and Z is up. The controller converts these setpoints to PX4's NED convention.
 
+To specify the facing direction in degrees, send
+`[x, y, z, yaw_deg, elevation_deg]` to the same controller:
+
+```bash
+ros2 topic pub --once /x650/end_effector/target_angles \
+  std_msgs/msg/Float64MultiArray '{data: [2.0, 0.0, 2.0, 90.0, 10.0]}'
+```
+
+This targets the world point `(2, 0, 2)` metres with the tool facing
+toward `+Y` and tilted 10° upward. Yaw starts at world `+X` and increases
+toward `+Y`. The latest accepted target from either input takes effect.
+
+### Sticker application routine
+
+The Gazebo routine accepts a JSON array of sticker locations in world metres.
+The included `sticker_points.json` at the repository root contains three example points:
+
+```json
+[[19.875, 0.0, 2.0, 0.0], [19.875, 0.5, 2.0, 15.0], [19.875, 0.5, 2.5, -15.0]]
+```
+
+Each row is `[x, y, z, yaw_deg]`. Enter the actual surface coordinates in
+Gazebo world metres. The included points are examples for a wall toward
+`+X`. For a wall toward `+Y`, enter its surface coordinates and use a yaw
+of 90°. Three-value rows default to a yaw of 0° along `+X`. Distances for
+approach, press, and retreat are measured along the selected heading.
+Start from the default spawn pose in a clear simulation:
+
+```bash
+./scripts/container.sh build
+./scripts/container.sh run start_end_effector_control:=true end_effector_auto_arm:=true
+```
+
+Wait for PX4 to be ready, then open `./scripts/container.sh shell` in a second
+terminal and run:
+
+```bash
+source /opt/ros/jazzy/setup.bash
+source ros2_ws/install-container/setup.bash
+ros2 run x650_sim sticker_routine sticker_points.json
+```
+
+The routine climbs, moves to a 1 m standoff at each point, approaches to
+6 cm from the wall, commands a 2 cm overtravel for two seconds, and retracts
+to the standoff before moving to the next point. The press is position-based
+and timed. It has no force or adhesion confirmation. The pose controller
+holds the last standoff after completion. A timeout or Ctrl+C during a point
+attempts to send the standoff target and ends the routine.
+
 ## Simulated vehicle
 
 ### X650 airframe and world

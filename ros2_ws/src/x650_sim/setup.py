@@ -38,6 +38,7 @@ setup(
             "end_effector_controller = x650_sim.end_effector_controller:main",
             "manipulator_controller = x650_sim.manipulator_controller:main",
             "camera_bridge = x650_sim.camera_bridge:main",
+            "sticker_routine = x650_sim.sticker_routine:main",
         ]
     },
 )

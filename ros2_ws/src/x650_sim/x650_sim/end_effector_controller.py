@@ -15,7 +15,7 @@ from px4_msgs.msg import (
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import JointState
-from std_msgs.msg import Float64
+from std_msgs.msg import Float64, Float64MultiArray
 
 from x650_sim.end_effector_kinematics import (
     base_for_configuration,
@@ -101,6 +101,12 @@ class EndEffectorController(Node):
             self.on_target,
             10,
         )
+        self.angle_target_sub = self.create_subscription(
+            Float64MultiArray,
+            "/x650/end_effector/target_angles",
+            self.on_angle_target,
+            10,
+        )
         self.status_sub = self.create_subscription(
             VehicleStatus,
             "/fmu/out/vehicle_status_v1",
@@ -145,6 +151,25 @@ class EndEffectorController(Node):
 
     def now_us(self) -> int:
         return self.get_clock().now().nanoseconds // 1000
+
+    def on_angle_target(self, msg: Float64MultiArray) -> None:
+        if len(msg.data) != 5 or not all(math.isfinite(value) for value in msg.data):
+            self.get_logger().error("Expected [x, y, z, yaw_deg, elevation_deg]")
+            return
+        x, y, z, yaw_deg, elevation_deg = msg.data
+        if abs(elevation_deg) > math.degrees(self.max_abs_elevation):
+            self.get_logger().error("Tool elevation exceeds the configured limit")
+            return
+        half_yaw = math.radians(math.remainder(yaw_deg, 360.0)) / 2.0
+        half_pitch = -math.radians(elevation_deg) / 2.0
+        pose = PoseStamped()
+        pose.header.frame_id = self.world_frame
+        pose.pose.position.x, pose.pose.position.y, pose.pose.position.z = x, y, z
+        pose.pose.orientation.x = -math.sin(half_yaw) * math.sin(half_pitch)
+        pose.pose.orientation.y = math.cos(half_yaw) * math.sin(half_pitch)
+        pose.pose.orientation.z = math.sin(half_yaw) * math.cos(half_pitch)
+        pose.pose.orientation.w = math.cos(half_yaw) * math.cos(half_pitch)
+        self.on_target(pose)
 
     def on_target(self, msg: PoseStamped) -> None:
         if msg.header.frame_id not in {"", self.world_frame}:
